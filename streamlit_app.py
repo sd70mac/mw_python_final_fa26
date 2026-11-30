@@ -179,12 +179,12 @@ with st.expander("View Menu", expanded=False):
         for item in items:
             st.write(f"- {format_menu_item(item)}")
 
-st.subheader("Choose Items")
+st.header("Choose Items")
 st.button("Clear order", on_click=clear_order_cart)
 st.session_state["order_cart"] = selected_menu_items(menu)
 selected_items = st.session_state["order_cart"]
 
-st.subheader("Full Order")
+st.header("Full Order")
 if selected_items:
     order_lines = Counter(
         (order_item_label(item), menu_item_details(item["item"])[1])
@@ -229,7 +229,7 @@ if st.button(
         st.session_state["reset_order_widgets"] = True
         st.rerun()
 
-st.subheader("Popular Orders")
+st.header("Popular Orders")
 st.caption(
     "Customer order details are private to the restaurant; only anonymized item "
     "combinations are shown here."
