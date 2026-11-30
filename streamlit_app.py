@@ -98,6 +98,42 @@ def popular_order_summaries(orders):
 
 
 st.set_page_config(page_title="Pie in the Sky", page_icon="PI", layout="wide")
+if "dark_mode" not in st.session_state:
+    st.session_state["dark_mode"] = False
+
+with st.sidebar:
+    theme_label = (
+        "Switch to light mode"
+        if st.session_state["dark_mode"]
+        else "Switch to dark mode"
+    )
+    if st.button(theme_label):
+        st.session_state["dark_mode"] = not st.session_state["dark_mode"]
+
+if st.session_state["dark_mode"]:
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            --background-color: #0e1117;
+            --secondary-background-color: #262730;
+            --text-color: #fafafa;
+            --primary-color: #ff4b4b;
+            color-scheme: dark;
+            background-color: var(--background-color);
+            color: var(--text-color);
+        }
+        [data-testid="stHeader"] {
+            background-color: var(--background-color);
+        }
+        [data-testid="stSidebar"] {
+            background-color: var(--secondary-background-color);
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 st.title("Pie in the Sky Ordering Kiosk")
 st.caption("A neighborhood restaurant in Woodstock, Illinois")
 
