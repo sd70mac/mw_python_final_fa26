@@ -2,7 +2,9 @@
 
 import csv
 import json
+import os
 import re
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -17,6 +19,7 @@ ORDERS_FILE = PROJECT_DIR / "orders.csv"
 
 _ORDERS_LOCK = threading.Lock()
 CENTRAL_TIME = ZoneInfo("America/Chicago")
+ORDER_FIELDS = ("order_id", "timestamp", "customer_name", "items", "notes")
 
 
 def format_central_timestamp(timestamp):
@@ -92,13 +95,15 @@ def load_menu(menu_files=MENU_FILES):
     return menu
 
 
-def prepare_order(customer_name, selected_items, menu):
+def prepare_order(customer_name, selected_items, menu, notes=""):
     """Validate order items and build the record shared by both storage backends."""
     if not isinstance(customer_name, str):
         raise ValueError("Please enter a customer name.")
     customer_name = customer_name.strip()
     if not customer_name:
         raise ValueError("Please enter a customer name.")
+    if not isinstance(notes, str):
+        raise ValueError("Order notes must be text.")
     if not isinstance(selected_items, list) or not selected_items:
         raise ValueError("Please select at least one menu item.")
 
@@ -147,20 +152,64 @@ def prepare_order(customer_name, selected_items, menu):
         "timestamp": datetime.now(CENTRAL_TIME).isoformat(timespec="seconds"),
         "customer_name": customer_name,
         "items": items,
+        "notes": notes.strip(),
     }
     return order
 
 
-def create_order(customer_name, selected_items, menu, orders_file=ORDERS_FILE):
+def _upgrade_orders_csv(orders_file):
+    """Add the notes column while preserving existing local orders."""
+    with orders_file.open(newline="", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+        current_fields = reader.fieldnames
+        if current_fields == list(ORDER_FIELDS):
+            return
+        if current_fields is None or any(
+            field not in current_fields for field in ORDER_FIELDS[:-1]
+        ):
+            raise ValueError("Existing orders CSV is missing required columns.")
+        existing_orders = list(reader)
+
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            newline="",
+            encoding="utf-8",
+            dir=orders_file.parent,
+            delete=False,
+        ) as file:
+            temporary_path = Path(file.name)
+            writer = csv.DictWriter(file, fieldnames=ORDER_FIELDS)
+            writer.writeheader()
+            for order in existing_orders:
+                writer.writerow(
+                    {field: order.get(field, "") or "" for field in ORDER_FIELDS}
+                )
+        os.replace(temporary_path, orders_file)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
+def create_order(
+    customer_name,
+    selected_items,
+    menu,
+    orders_file=ORDERS_FILE,
+    notes="",
+):
     """Validate and persist an order made up of category/item dictionaries."""
-    order = prepare_order(customer_name, selected_items, menu)
+    order = prepare_order(customer_name, selected_items, menu, notes)
     orders_file = Path(orders_file)
     with _ORDERS_LOCK:
+        if orders_file.exists() and orders_file.stat().st_size:
+            _upgrade_orders_csv(orders_file)
         needs_header = not orders_file.exists() or orders_file.stat().st_size == 0
         with orders_file.open("a", newline="", encoding="utf-8") as file:
             writer = csv.DictWriter(
                 file,
-                fieldnames=("order_id", "timestamp", "customer_name", "items"),
+                fieldnames=ORDER_FIELDS,
             )
             if needs_header:
                 writer.writeheader()
@@ -188,6 +237,7 @@ def read_orders(orders_file=ORDERS_FILE, limit=20):
                     "timestamp": row["timestamp"],
                     "customer_name": row["customer_name"],
                     "items": json.loads(row["items"]),
+                    "notes": row.get("notes", "") or "",
                 }
             )
     return list(reversed(orders[-limit:]))

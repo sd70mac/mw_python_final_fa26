@@ -78,6 +78,25 @@ class OrderApiTests(unittest.TestCase):
         )
         self.assertEqual(api_client.get_orders(), [order])
 
+    def test_api_persists_order_notes(self):
+        order = api_client.submit_order(
+            "Casey",
+            [{"category": "PIES", "item": "Mince Pie ($12)"}],
+            notes="Peanut allergy",
+        )
+
+        self.assertEqual(order["notes"], "Peanut allergy")
+        self.assertEqual(api_client.get_orders(), [order])
+
+    def test_api_rejects_non_text_order_notes(self):
+        with self.assertRaisesRegex(RuntimeError, "HTTP 400"):
+            api_client.submit_order(
+                "Casey",
+                [{"category": "PIES", "item": "Mince Pie ($12)"}],
+                notes=123,
+            )
+        self.assertEqual(api_client.get_orders(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

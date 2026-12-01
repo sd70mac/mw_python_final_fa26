@@ -6,7 +6,17 @@ import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
 from api_client import configure_supabase, get_menu, get_orders, submit_order
+from order_state import clear_order_widgets, queue_order_reset
 from restaurant import calculate_order_total, menu_item_details
+from translations import (
+    LANGUAGES,
+    LANGUAGE_LABELS,
+    UI_TEXT,
+    format_menu_item,
+    format_order_item,
+    menu_category_name,
+    menu_item_name,
+)
 
 
 # CHANGE LOG - CLI ordering features moved into the existing API-backed page:
@@ -17,48 +27,29 @@ from restaurant import calculate_order_total, menu_item_details
 # - Keeps customer order history private to the restaurant console.
 
 BEVERAGES_WITH_ADDONS = {"tea", "coffee", "decaf"}
-CART_WIDGET_PREFIXES = ("selected_", "quantity_", "milk_", "sugar_")
 
 
-def clear_order_cart():
-    """Clear the session cart and its Streamlit widget values."""
-    for key in list(st.session_state):
-        if key.startswith(CART_WIDGET_PREFIXES):
-            del st.session_state[key]
-    st.session_state["order_cart"] = []
+def schedule_order_reset():
+    """Queue an order reset for the next Streamlit rerun."""
+    queue_order_reset(st.session_state)
 
 
-def format_menu_item(item):
-    """Format a menu item for display without changing its API value."""
-    name, price = menu_item_details(item)
-    if price is None:
-        return f"{name} — price not set"
-    return f"{name} — ${price:.2f}"
-
-
-def order_item_label(item):
-    """Format a persisted order item, including optional drink add-ons."""
-    name, _ = menu_item_details(item["item"])
-    addons = item.get("addons", [])
-    if addons:
-        name = f"{name} with {' and '.join(addons)}"
-    return name
-
-
-def selected_menu_items(menu):
+def selected_menu_items(menu, language):
     """Show category widgets and return item records, including quantities/add-ons."""
+    text = UI_TEXT[language]
     selected_items = []
     for category, items in menu.items():
         selections = st.multiselect(
-            category.title(),
+            menu_category_name(category, language),
             items,
-            format_func=format_menu_item,
+            format_func=lambda item: format_menu_item(item, language),
             key=f"selected_{category}",
         )
         for item in selections:
             name, _ = menu_item_details(item)
+            display_name = menu_item_name(name, language)
             quantity = st.number_input(
-                f"{name} quantity",
+                text["quantity"].format(item=display_name),
                 min_value=1,
                 max_value=20,
                 value=1,
@@ -69,12 +60,12 @@ def selected_menu_items(menu):
             if category.casefold() == "drinks" and name.casefold() in BEVERAGES_WITH_ADDONS:
                 addon_columns = st.columns(2)
                 if addon_columns[0].checkbox(
-                    f"Add milk to {name}",
+                    text["add_milk"].format(item=display_name),
                     key=f"milk_{category}_{item}",
                 ):
                     addons.append("milk")
                 if addon_columns[1].checkbox(
-                    f"Add sugar to {name}",
+                    text["add_sugar"].format(item=display_name),
                     key=f"sugar_{category}_{item}",
                 ):
                     addons.append("sugar")
@@ -87,10 +78,10 @@ def selected_menu_items(menu):
     return selected_items
 
 
-def popular_order_summaries(orders):
+def popular_order_summaries(orders, language):
     """Return the ten most frequent anonymized item combinations."""
     counts = Counter(
-        tuple(sorted(order_item_label(item) for item in order["items"]))
+        tuple(sorted(format_order_item(item, language) for item in order["items"]))
         for order in orders
         if order.get("items")
     )
@@ -100,13 +91,22 @@ def popular_order_summaries(orders):
 st.set_page_config(page_title="Pie in the Sky", page_icon="PI", layout="wide")
 if "dark_mode" not in st.session_state:
     st.session_state["dark_mode"] = False
+if "language" not in st.session_state:
+    st.session_state["language"] = "English"
+if "order_cart" not in st.session_state:
+    st.session_state["order_cart"] = []
 
 with st.sidebar:
-    theme_label = (
-        "Switch to light mode"
-        if st.session_state["dark_mode"]
-        else "Switch to dark mode"
+    language = st.selectbox(
+        UI_TEXT["English"]["language"],
+        LANGUAGES,
+        format_func=LANGUAGE_LABELS.__getitem__,
+        key="language",
     )
+    text = UI_TEXT[language]
+    theme_label = text[
+        "switch_to_light" if st.session_state["dark_mode"] else "switch_to_dark"
+    ]
     if st.button(theme_label):
         st.session_state["dark_mode"] = not st.session_state["dark_mode"]
 
@@ -134,15 +134,15 @@ if st.session_state["dark_mode"]:
         unsafe_allow_html=True,
     )
 
-st.title("Pie in the Sky Ordering Kiosk")
-st.caption("A neighborhood restaurant in Woodstock, Illinois")
+st.title(text["page_title"])
+st.caption(text["tagline"])
 
-if "order_cart" not in st.session_state:
-    st.session_state["order_cart"] = []
 if st.session_state.pop("reset_order_widgets", False):
-    clear_order_cart()
+    clear_order_widgets(st.session_state)
 if "last_order_id" in st.session_state:
-    st.success(f"Order received. Your order number is {st.session_state['last_order_id']}.")
+    st.success(
+        text["order_received"].format(number=st.session_state["last_order_id"])
+    )
 
 try:
     supabase_url = st.secrets["SUPABASE_URL"]
@@ -150,92 +150,109 @@ try:
 except StreamlitSecretNotFoundError:
     pass
 except KeyError:
-    st.error("Configure SUPABASE_URL and SUPABASE_SECRET_KEY in Streamlit secrets.")
+    st.error(text["customer_name_error"])
     st.stop()
 else:
     try:
         configure_supabase(supabase_url, supabase_secret_key)
     except ValueError as error:
-        st.error(f"Invalid Supabase configuration: {error}")
+        st.error(text["invalid_supabase"].format(error=error))
         st.stop()
 
 try:
     menu = get_menu()
 except RuntimeError as error:
-    st.error(str(error))
+    st.error(text["menu_error"].format(error=error))
     st.stop()
 
 try:
     recent_orders = get_orders()
 except RuntimeError as error:
-    st.error(str(error))
+    st.error(text["orders_error"].format(error=error))
     recent_orders = []
 
-customer_name = st.text_input("Your name", value="").strip()
+customer_name = st.text_input(text["your_name"], value="", key="customer_name").strip()
 
-with st.expander("View Menu", expanded=False):
+with st.expander(text["view_menu"], expanded=False):
     for category, items in menu.items():
-        st.write(f"**{category.title()}**")
+        st.write(f"**{menu_category_name(category, language)}**")
         for item in items:
-            st.write(f"- {format_menu_item(item)}")
+            st.write(f"- {format_menu_item(item, language)}")
 
-st.header("Choose Items")
-st.button("Clear order", on_click=clear_order_cart)
-st.session_state["order_cart"] = selected_menu_items(menu)
+st.header(text["choose_items"])
+st.button(text["clear_order"], on_click=schedule_order_reset)
+st.session_state["order_cart"] = selected_menu_items(menu, language)
 selected_items = st.session_state["order_cart"]
 
-st.header("Full Order")
+st.header(text["full_order"])
 if selected_items:
     order_lines = Counter(
-        (order_item_label(item), menu_item_details(item["item"])[1])
+        (format_order_item(item, language), menu_item_details(item["item"])[1])
         for item in selected_items
     )
     for (name, unit_price), quantity in order_lines.items():
         if unit_price is None:
-            price_text = "price not set"
+            price_text = text["price_not_set"]
         elif quantity > 1:
             price_text = (
-                f"${unit_price:.2f} each × {quantity} "
+                f"${unit_price:.2f} {text['each']} × {quantity} "
                 f"= ${unit_price * quantity:.2f}"
             )
         else:
             price_text = f"${unit_price:.2f}"
         st.write(f"- {name} — {price_text}")
 else:
-    st.info("No items selected yet.")
+    st.info(text["no_items"])
+
+order_notes = st.text_area(
+    text["allergy_notes"],
+    key="order_notes",
+    help=text["allergy_notes_help"],
+).strip()
+st.markdown(
+    f"**{text['contact']}:** "
+    f"{text['telephone']}: [555-0100](tel:5550100) · "
+    f"{text['email']}: "
+    "[pieinthesky@example.com](mailto:pieinthesky@example.com)"
+)
 
 subtotal, tax, grand_total, unpriced_items = calculate_order_total(selected_items)
-st.write(f"**Subtotal:** ${subtotal:.2f}")
-st.write("**Woodstock, Illinois Sales Tax:** 8.75%")
-st.write(f"**Total:** ${grand_total:.2f}")
+st.write(f"**{text['subtotal']}** ${subtotal:.2f}")
+st.write(f"**{text['sales_tax']}** 8.75%")
+st.write(f"**{text['total']}** ${grand_total:.2f}")
 if unpriced_items:
     st.warning(
-        "Some selected items do not have a price yet: "
-        + ", ".join(sorted(set(unpriced_items)))
-        + ". Add prices to the menu before placing this order."
+        text["unpriced_items"].format(
+            items=", ".join(
+                sorted(
+                    menu_item_name(menu_item_details(item)[0], language)
+                    for item in set(unpriced_items)
+                )
+            )
+        )
+        + " "
+        + text["unpriced_warning"]
     )
 
 if st.button(
-    "Place Order",
+    text["place_order"],
     type="primary",
     disabled=not selected_items or bool(unpriced_items) or not customer_name,
 ):
     try:
-        order = submit_order(customer_name, selected_items)
+        order = submit_order(customer_name, selected_items, order_notes)
     except (RuntimeError, ValueError) as error:
-        st.error(f"Could not place order: {error}")
+        st.error(text["order_error"].format(error=error))
     else:
         st.session_state["last_order_id"] = order["order_id"][:8]
         st.session_state["reset_order_widgets"] = True
         st.rerun()
 
-st.header("Popular Orders")
-st.caption(
-    "Customer order details are private to the restaurant; only anonymized item "
-    "combinations are shown here."
-)
-popular_orders = popular_order_summaries(recent_orders)
+st.header(text["popular_orders"])
+st.caption(text["popular_orders_description"])
+popular_orders = popular_order_summaries(recent_orders, language)
 if not popular_orders:
-    st.caption("No popular orders yet.")
+    st.caption(text["no_popular_orders"])
 for items, count in popular_orders:
-    st.write(f"- {', '.join(items)} ({count} orders)")
+    order_word = text["order_singular"] if count == 1 else text["order_plural"]
+    st.write(f"- {', '.join(items)} ({count} {order_word})")

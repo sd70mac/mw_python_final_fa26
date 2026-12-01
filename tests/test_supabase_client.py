@@ -47,12 +47,14 @@ class SupabaseClientTests(unittest.TestCase):
             "timestamp": "2026-11-23T12:00:00+00:00",
             "customer_name": "Casey",
             "items": [{"category": "PIES", "item": "Mince Pie ($12)"}],
+            "notes": "Peanut allergy",
         }
         urlopen.return_value = FakeResponse([stored_order])
 
         result = api_client.submit_order(
             "Casey",
             [{"category": "PIES", "item": "Mince Pie ($12)"}],
+            notes="Peanut allergy",
         )
 
         request = urlopen.call_args.args[0]
@@ -67,6 +69,7 @@ class SupabaseClientTests(unittest.TestCase):
             json.loads(request.data)["items"],
             [{"category": "PIES", "item": "Mince Pie ($12)"}],
         )
+        self.assertEqual(json.loads(request.data)["notes"], "Peanut allergy")
 
     @patch("api_client.urlopen")
     def test_get_orders_requests_recent_rows(self, urlopen):
@@ -76,6 +79,7 @@ class SupabaseClientTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         self.assertIn("order=timestamp.desc", request.full_url)
         self.assertIn("limit=20", request.full_url)
+        self.assertIn("notes", request.full_url)
 
     @patch("api_client.urlopen")
     def test_unpriced_items_are_rejected_before_database_request(self, urlopen):

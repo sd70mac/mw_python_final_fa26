@@ -61,6 +61,72 @@ class RestaurantTests(unittest.TestCase):
                     orders_file,
                 )
 
+    def test_create_order_persists_trimmed_notes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            order = create_order(
+                "Casey",
+                [{"category": "PIES", "item": "Apple ($12)"}],
+                {"PIES": ["Apple ($12)"]},
+                Path(directory) / "orders.csv",
+                notes="  Peanut allergy  ",
+            )
+
+        self.assertEqual(order["notes"], "Peanut allergy")
+
+    def test_create_order_upgrades_existing_csv_for_notes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            orders_file = Path(directory) / "orders.csv"
+            with orders_file.open("w", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(
+                    file,
+                    fieldnames=("order_id", "timestamp", "customer_name", "items"),
+                )
+                writer.writeheader()
+                writer.writerow(
+                    {
+                        "order_id": "previous-order",
+                        "timestamp": "2026-11-30T12:00:00-06:00",
+                        "customer_name": "Casey",
+                        "items": '[{"category":"PIES","item":"Apple ($12)"}]',
+                    }
+                )
+
+            new_order = create_order(
+                "Jordan",
+                [{"category": "PIES", "item": "Apple ($12)"}],
+                {"PIES": ["Apple ($12)"]},
+                orders_file,
+                notes="Dairy allergy",
+            )
+
+            self.assertEqual(
+                read_orders(orders_file),
+                [
+                    new_order,
+                    {
+                        "order_id": "previous-order",
+                        "timestamp": "2026-11-30T12:00:00-06:00",
+                        "customer_name": "Casey",
+                        "items": [{"category": "PIES", "item": "Apple ($12)"}],
+                        "notes": "",
+                    },
+                ],
+            )
+            with orders_file.open(newline="", encoding="utf-8") as file:
+                self.assertEqual(
+                    next(csv.reader(file)),
+                    ["order_id", "timestamp", "customer_name", "items", "notes"],
+                )
+
+    def test_create_order_rejects_non_text_notes(self):
+        with self.assertRaisesRegex(ValueError, "notes must be text"):
+            create_order(
+                "Casey",
+                [{"category": "PIES", "item": "Apple ($12)"}],
+                {"PIES": ["Apple ($12)"]},
+                notes=123,
+            )
+
     def test_create_order_requires_customer_and_items(self):
         with self.assertRaisesRegex(ValueError, "customer name"):
             create_order(" ", [{"category": "PIES", "item": "Apple"}], {"PIES": ["Apple"]})

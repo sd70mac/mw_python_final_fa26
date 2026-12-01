@@ -13,7 +13,7 @@ API_URL = os.environ.get("PIE_API_URL", "http://127.0.0.1:8000").rstrip("/")
 _SUPABASE_URL = os.environ.get("PIE_SUPABASE_URL", "").strip().rstrip("/")
 _SUPABASE_KEY = os.environ.get("PIE_SUPABASE_KEY", "").strip()
 _ORDERS_QUERY = (
-    "orders?select=order_id,timestamp,customer_name,items"
+    "orders?select=order_id,timestamp,customer_name,items,notes"
     "&order=timestamp.desc&limit=20"
 )
 
@@ -122,10 +122,10 @@ def get_orders():
     return _local_request("/orders")
 
 
-def submit_order(customer_name, selected_items):
+def submit_order(customer_name, selected_items, notes=""):
     if _supabase_is_configured():
         try:
-            order = prepare_order(customer_name, selected_items, load_menu())
+            order = prepare_order(customer_name, selected_items, load_menu(), notes)
         except OSError as error:
             raise RuntimeError(f"Could not load the menu files: {error}") from error
         rows = _supabase_request("orders", method="POST", payload=order)
@@ -135,5 +135,9 @@ def submit_order(customer_name, selected_items):
     return _local_request(
         "/orders",
         method="POST",
-        payload={"customer_name": customer_name, "items": selected_items},
+        payload={
+            "customer_name": customer_name,
+            "items": selected_items,
+            "notes": notes,
+        },
     )

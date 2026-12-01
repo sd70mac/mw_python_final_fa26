@@ -53,6 +53,7 @@ class OrderRequestHandler(BaseHTTPRequestHandler):
                 payload.get("items", []),
                 load_menu(),
                 orders_file=self._orders_file(),
+                notes=payload.get("notes", ""),
             )
         except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
             self._send_json(400, {"error": str(error)})

@@ -25,6 +25,8 @@ def show_recent_orders(orders):
         )
         order_time = format_central_timestamp(order["timestamp"])
         print(f"  {order['customer_name']}: {items} ({order_time})")
+        if order.get("notes"):
+            print(f"    Notes: {order['notes']}")
 
 
 def choose_items(menu):
