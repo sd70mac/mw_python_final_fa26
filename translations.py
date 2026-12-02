@@ -23,7 +23,7 @@ UI_TEXT = {
         "quantity": "{item} quantity",
         "add_milk": "Add milk to {item}",
         "add_sugar": "Add sugar to {item}",
-        "allergy_notes": "Allergy or order notes (optional)",
+        "allergy_notes": "Allergy or other order notes (optional)",
         "allergy_notes_help": (
             "List allergies or other instructions. Contact the restaurant to "
             "confirm whether an allergy can be accommodated."

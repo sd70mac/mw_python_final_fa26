@@ -40,6 +40,12 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(ui_text("your_name", "English"), "Your name (required)")
         self.assertEqual(ui_text("your_name", "Español"), "Tu nombre (obligatorio)")
 
+    def test_allergy_notes_label_includes_other(self):
+        self.assertEqual(
+            ui_text("allergy_notes", "English"),
+            "Allergy or other order notes (optional)",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
