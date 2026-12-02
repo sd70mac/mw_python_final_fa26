@@ -129,6 +129,31 @@ if st.session_state["dark_mode"]:
         [data-testid="stSidebar"] {
             background-color: var(--secondary-background-color);
         }
+        [data-testid="stSidebar"] .stButton button {
+            background-color: #fafafa;
+            border: 1px solid #fafafa;
+            color: #262730 !important;
+        }
+        [data-testid="stSidebar"] .stButton button p,
+        [data-testid="stSidebar"] .stButton button span,
+        [data-testid="stSidebar"] .stButton button div {
+            color: #262730 !important;
+        }
+        [data-testid="stSidebar"] .stButton button:hover,
+        [data-testid="stSidebar"] .stButton button:focus,
+        [data-testid="stSidebar"] .stButton button:active {
+            background-color: #3a3d4a;
+            border-color: #fafafa;
+            color: #ffffff !important;
+        }
+        [data-testid="stSidebar"] .stButton button:hover p,
+        [data-testid="stSidebar"] .stButton button:hover span,
+        [data-testid="stSidebar"] .stButton button:focus p,
+        [data-testid="stSidebar"] .stButton button:focus span,
+        [data-testid="stSidebar"] .stButton button:active p,
+        [data-testid="stSidebar"] .stButton button:active span {
+            color: #ffffff !important;
+        }
         .stApp,
         .stApp p,
         .stApp label,
