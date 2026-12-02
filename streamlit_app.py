@@ -129,6 +129,27 @@ if st.session_state["dark_mode"]:
         [data-testid="stSidebar"] {
             background-color: var(--secondary-background-color);
         }
+        .stApp,
+        .stApp p,
+        .stApp label,
+        .stApp [data-testid="stWidgetLabel"],
+        .stApp [data-testid="stCaptionContainer"],
+        .stApp [data-testid="stMarkdownContainer"],
+        .stApp [data-testid="stExpander"] summary,
+        .stApp [data-testid="stSelectbox"] label,
+        .stApp [data-testid="stTextInput"] label,
+        .stApp [data-testid="stTextArea"] label,
+        .stApp [data-testid="stNumberInput"] label,
+        .stApp [data-testid="stMultiSelect"] label {
+            color: #fafafa !important;
+        }
+        .stApp [data-testid="stCaptionContainer"] {
+            opacity: 1;
+        }
+        .stApp [data-testid="stAlert"] p,
+        .stApp [data-testid="stAlert"] label {
+            color: inherit;
+        }
         </style>
         """,
         unsafe_allow_html=True,
